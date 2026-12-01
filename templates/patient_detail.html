@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block title %}Patient #{{ patient.patient_id }} Care Pathway - MaternalSafe AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-title-group">
+        <a href="{{ url_for('patients') }}" class="back-link"><i class="fa-solid fa-arrow-left"></i> Back to Patient
+            Cohort</a>
+        <h1>Patient #{{ patient.patient_id }}: Longitudinal Care Pathway</h1>
+        <p class="subtitle">Temporal 4-phase clinical surveillance tracking progression from pre-conception through
+            postpartum recovery.</p>
+    </div>
+    <div class="header-badge-group">
+        <span
+            class="badge {% if patient.risk_label == 'High' %}badge-red{% elif patient.risk_label == 'Moderate' %}badge-yellow{% else %}badge-green{% endif %} fs-6">
+            {{ patient.risk_label }} Risk
+        </span>
+    </div>
+</div>
+
+<!-- Patient Summary Card -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h3><i class="fa-solid fa-id-card-clip"></i> Patient Baseline & Physiological Summary</h3>
+        <span class="card-caption">Clinical Profile: {{ patient.clinical_profile|replace('_', ' ')|title }}</span>
+    </div>
+    <div class="card-body">
+        <div class="patient-vitals-strip">
+            <div class="vital-pill">
+                <span class="vital-name">Age</span>
+                <span class="vital-data">{{ patient.vitals_and_demographics.age }} yrs</span>
+            </div>
+            <div class="vital-pill">
+                <span class="vital-name">Gestational Age</span>
+                <span class="vital-data">{{ patient.vitals_and_demographics.gestational_age_weeks }} wks</span>
+            </div>
+            <div class="vital-pill">
+                <span class="vital-name">Obstetric History</span>
+                <span class="vital-data">G{{ patient.vitals_and_demographics.gravidity }} P{{
+                    patient.vitals_and_demographics.parity }} ({{ patient.vitals_and_demographics.prior_cesareans }}
+                    Prior CS)</span>
+            </div>
+            <div class="vital-pill">
+                <span class="vital-name">Blood Pressure</span>
+                <span class="vital-data">{{ patient.vitals_and_demographics.systolic_bp }}/{{
+                    patient.vitals_and_demographics.diastolic_bp }} mmHg</span>
+            </div>
+            <div class="vital-pill">
+                <span class="vital-name">Blood Glucose</span>
+                <span class="vital-data">{{ patient.vitals_and_demographics.blood_glucose }} mmol/L</span>
+            </div>
+            <div class="vital-pill">
+                <span class="vital-name">BMI</span>
+                <span class="vital-data">{{ patient.vitals_and_demographics.bmi }} kg/m²</span>
+            </div>
+            <div class="vital-pill">
+                <span class="vital-name">Heart Rate</span>
+                <span class="vital-data">{{ patient.vitals_and_demographics.heart_rate }} bpm</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 4-Phase Longitudinal Timeline -->
+<h2 class="section-title"><i class="fa-solid fa-timeline"></i> 4-Phase Care Timeline</h2>
+
+<div class="phase-timeline">
+    {% for pkey in ['prepregnancy', 'antepartum', 'intrapartum', 'postpartum'] %}
+    {% set pdata = phases.get(pkey, {}) %}
+    {% set prules = phase_rules.get(pkey, {}) %}
+    <div class="timeline-step">
+        <div
+            class="timeline-marker {% if pdata.risk_level == 'High' %}marker-danger{% elif pdata.risk_level == 'Moderate' %}marker-warning{% else %}marker-success{% endif %}">
+            <i
+                class="fa-solid {% if pkey == 'prepregnancy' %}fa-calendar-check{% elif pkey == 'antepartum' %}fa-baby{% elif pkey == 'intrapartum' %}fa-hospital{% else %}fa-house-chimney-medical{% endif %}"></i>
+        </div>
+        <div class="timeline-content card">
+            <div class="card-header timeline-header">
+                <div>
+                    <h3 class="phase-title">{{ prules.label }}</h3>
+                    <span class="icd-badge"><i class="fa-solid fa-tag"></i> Primary ICD-10 Series: {{
+                        prules.icd10_default }}</span>
+                </div>
+                <div>
+                    <span
+                        class="badge {% if pdata.risk_level == 'High' %}badge-red{% elif pdata.risk_level == 'Moderate' %}badge-yellow{% else %}badge-green{% endif %}">
+                        Phase Risk: {{ pdata.risk_level }}
+                    </span>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="phase-clinical-guideline">
+                    <strong><i class="fa-solid fa-clipboard-check text-primary"></i> Phase Clinical Focus:</strong>
+                    <span>{{ prules.key_focus }}</span>
+                </div>
+
+                <div class="phase-note-box mt-3">
+                    <h5><i class="fa-solid fa-file-lines"></i> Longitudinal EHR Encounter Note:</h5>
+                    <p class="phase-note-text">{{ pdata.note_text }}</p>
+                </div>
+
+                <!-- Detected Danger Flags -->
+                <div class="mt-3">
+                    <strong><i class="fa-solid fa-triangle-exclamation text-warning"></i> Extracted Danger
+                        Flags:</strong>
+                    <div class="tag-cloud mt-1">
+                        {% for flag in pdata.danger_flags %}
+                        <span class="danger-tag">{{ flag }}</span>
+                        {% else %}
+                        <span class="text-muted"><i class="fa-solid fa-check text-success"></i> No acute phase-specific
+                            danger flags identified.</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

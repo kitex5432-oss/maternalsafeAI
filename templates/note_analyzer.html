@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+
+{% block title %}Clinical Note LLM Analyzer - MaternalSafe AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-title-group">
+        <h1>LLM Clinical Note Analyzer & Parser</h1>
+        <p class="subtitle">Extracting obstetric danger signs, temporal phase signals, and ICD-10 clinical pathways from unstructured EHR provider narratives.</p>
+    </div>
+    <div class="header-badge-group">
+        <span class="badge badge-purple"><i class="fa-solid fa-robot"></i> In-Context Learning</span>
+        <span class="badge badge-green"><i class="fa-solid fa-tags"></i> Obstetric NER</span>
+    </div>
+</div>
+
+<div class="analyzer-grid">
+    <!-- Left Column: Input Notes and Phase Selection -->
+    <div class="card">
+        <div class="card-header">
+            <h3><i class="fa-solid fa-file-signature"></i> Input Clinical Encounter Note</h3>
+            <span class="card-caption">Paste progress notes, ultrasound summaries, or triage records</span>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('note_analyzer') }}">
+                <div class="form-group">
+                    <label for="phase"><i class="fa-solid fa-clock-rotate-left"></i> Care Phase Context (from phase.md):</label>
+                    <select id="phase" name="phase" class="form-select">
+                        <option value="antepartum" selected>During Pregnancy [Antepartum] (ICD-10 O09, Z34)</option>
+                        <option value="prepregnancy">Pre-pregnancy [Before pregnancy] (ICD-10 Z31 series)</option>
+                        <option value="intrapartum">Intrapartum [During childbirth] (ICD-10 O80, O82, O60-O77)</option>
+                        <option value="postpartum">Postpartum [After pregnancy] (ICD-10 Z39 series)</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="note_text">Unstructured Clinical EHR Narrative</label>
+                    <textarea id="note_text" name="note_text" rows="10" class="code-font" placeholder="Enter clinical text...">{{ default_text }}</textarea>
+                </div>
+
+                <!-- Sample Note Chips for Instant Testing -->
+                <div class="sample-chips">
+                    <span class="chip-label">Quick Load Sample Notes:</span>
+                    <button type="button" class="btn-chip" onclick="setNoteText('preeclampsia')">Severe Preeclampsia / HELLP</button>
+                    <button type="button" class="btn-chip" onclick="setNoteText('accreta')">Placenta Accreta / Hemorrhage</button>
+                    <button type="button" class="btn-chip" onclick="setNoteText('cardiac')">Peripartum Cardiomyopathy</button>
+                    <button type="button" class="btn-chip" onclick="setNoteText('postpartum')">Delayed Postpartum Preeclampsia</button>
+                    <button type="button" class="btn-chip" onclick="setNoteText('normal')">Normal Reassuring Antepartum</button>
+                </div>
+
+                <div class="form-actions mt-3">
+                    <button type="submit" class="btn btn-primary btn-lg">
+                        <i class="fa-solid fa-magnifying-glass-chart"></i> Analyze Clinical Note with LLM
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Right Column: Extracted Entities & LLM Rationale -->
+    <div class="card">
+        <div class="card-header">
+            <h3><i class="fa-solid fa-brain"></i> LLM Semantic Extraction & Diagnostic Findings</h3>
+            <span class="live-indicator"><i class="fa-solid fa-circle"></i> Extractor Online</span>
+        </div>
+        <div class="card-body">
+            {% if analysis %}
+            <!-- Diagnostic Risk Level Summary -->
+            <div class="risk-banner {% if analysis.predicted_risk_level == 'High' %}banner-high{% elif analysis.predicted_risk_level == 'Moderate' %}banner-moderate{% else %}banner-low{% endif %}">
+                <div class="risk-banner-left">
+                    <div class="risk-icon">
+                        {% if analysis.predicted_risk_level == 'High' %}
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        {% elif analysis.predicted_risk_level == 'Moderate' %}
+                        <i class="fa-solid fa-circle-exclamation"></i>
+                        {% else %}
+                        <i class="fa-solid fa-circle-check"></i>
+                        {% endif %}
+                    </div>
+                    <div>
+                        <span class="risk-label-sub">Extracted Clinical Risk Level</span>
+                        <h2 class="risk-title">{{ analysis.predicted_risk_level }} Risk</h2>
+                    </div>
+                </div>
+                <div class="risk-banner-right">
+                    <div class="risk-metric">
+                        <span class="metric-num">{{ (analysis.confidence_score * 100)|round(1) }}%</span>
+                        <span class="metric-label">Semantic Risk Score</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Primary ICD-10 Classification -->
+            <div class="info-callout mt-3">
+                <div class="callout-icon"><i class="fa-solid fa-barcode"></i></div>
+                <div class="callout-text">
+                    <strong>Primary ICD-10 Diagnostic Classification:</strong>
+                    <span class="icd-tag">{{ analysis.primary_icd10 }}</span>
+                </div>
+            </div>
+
+            <!-- Extracted Danger Signals -->
+            <div class="mt-4">
+                <h4><i class="fa-solid fa-triangle-exclamation text-warning"></i> Detected Obstetric Danger Signals ({{ analysis.detected_danger_terms|length }})</h4>
+                <div class="tag-cloud">
+                    {% for term in analysis.detected_danger_terms %}
+                    <span class="danger-tag"><i class="fa-solid fa-flag"></i> {{ term }}</span>
+                    {% else %}
+                    <span class="text-muted"><i class="fa-solid fa-circle-check text-success"></i> No acute obstetric danger signals detected in text.</span>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Category Breakdown -->
+            <div class="mt-4">
+                <h4><i class="fa-solid fa-layer-group"></i> Clinical Category Breakdown</h4>
+                <div class="category-list">
+                    {% for cat_key, cat_data in analysis.category_breakdown.items() %}
+                    <div class="cat-card">
+                        <div class="cat-header">
+                            <span class="cat-title">{{ cat_key|replace('_', ' ')|title }}</span>
+                            <span class="badge badge-blue">Score: {{ cat_data.score }}</span>
+                        </div>
+                        <p class="cat-terms"><strong>Matched Tokens:</strong> {{ cat_data.matched_terms|join(', ') }}</p>
+                        <p class="cat-icd"><strong>ICD-10 Mapping:</strong> {{ cat_data.icd10 }}</p>
+                    </div>
+                    {% else %}
+                    <p class="text-muted">Standard physiological baseline; no high-risk obstetric sub-categories flagged.</p>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Chain of Thought Reasoning -->
+            <div class="mt-4">
+                <h4><i class="fa-solid fa-network-wired"></i> Step-by-Step Diagnostic Chain of Thought</h4>
+                <ol class="styled-numbered-list">
+                    {% for step in analysis.chain_of_thought_steps %}
+                    <li>{{ step }}</li>
+                    {% endfor %}
+                </ol>
+            </div>
+
+            <!-- Recommended Actions -->
+            <div class="mt-4">
+                <h4><i class="fa-solid fa-list-check"></i> Recommended Obstetric Interventions</h4>
+                <ul class="recommendation-list">
+                    {% for act in analysis.recommended_actions %}
+                    <li>{{ act }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <!-- Prompt Inspector -->
+            <details class="tabllm-details mt-4">
+                <summary><i class="fa-solid fa-terminal"></i> Inspect LLM In-Context Learning Prompt Template</summary>
+                <div class="tabllm-content">
+                    <pre>{{ analysis.full_prompt_sample }}</pre>
+                </div>
+            </details>
+
+            {% else %}
+            <div class="empty-state">
+                <i class="fa-solid fa-file-medical-alt fa-3x text-muted"></i>
+                <p>Click "Analyze Clinical Note with LLM" to extract obstetric entities and diagnostic recommendations.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const SAMPLE_NOTES = {
+    preeclampsia: "33 weeks gestation admitted with acute onset frontal pounding headache unrelieved by analgesics, visual blurring, and persistent right upper quadrant pain. BP persistently in severe range at 168/112 mmHg. Laboratory workup reveals platelet count 84,000/uL, AST 148 U/L, ALT 172 U/L, and urine protein/creatinine ratio 0.92. 3+ patellar hyperreflexia noted with 2 beats of clonus.",
+    accreta: "32 weeks gestation, history of three prior low-transverse cesarean deliveries. Presented with sudden painless vaginal hemorrhage (~200 mL). Targeted color Doppler ultrasound demonstrates placenta previa covering internal cervical os with disruption of the retroplacental hypoechoic zone, intra-placental vascular lacunae with turbulent flow, and bridging vessels traversing into the lower uterine segment scar.",
+    cardiac: "29 weeks gestation reporting worsening orthopnea requiring 3 pillows, resting tachycardia, and paroxysmal nocturnal dyspnea. Bibasilar rales appreciated on chest auscultation. BNP elevated at 780 pg/mL. Transthoracic echocardiogram reveals depressed left ventricular ejection fraction of 40% with mild chamber dilatation. Maternal-cardiac intensive care protocol initiated.",
+    postpartum: "Postpartum day 4 readmission via emergency department. Delivered uncomplicated pregnancy 5 days ago, now presents with pounding occipital headache, peripheral edema, and BP 178/104 mmHg. Diagnosed with Delayed-Onset Postpartum Preeclampsia. IV magnesium sulfate initiated for 24 hours; oral nifedipine titrated to achieve target BP < 140/90 mmHg.",
+    normal: "38 weeks routine prenatal visit. Patient feels well with active fetal movements. Vital signs normal, blood pressure 114/72 mmHg. Fundal height 38 cm. Fetal heart tones 140 bpm, Category I reassuring tracing. Urine dipstick negative for protein and glucose. Vertex presentation confirmed. Anticipating normal spontaneous labor."
+};
+
+function setNoteText(key) {
+    if (SAMPLE_NOTES[key]) {
+        document.getElementById('note_text').value = SAMPLE_NOTES[key];
+    }
+}
+</script>
+{% endblock %}

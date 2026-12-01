@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block title %}Patient Cohort Explorer - MaternalSafe AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-title-group">
+        <h1>Maternal Patient Cohort Explorer</h1>
+        <p class="subtitle">Explore 1,200 multi-modal patient encounters synthesized according to Mendeley Maternal Health parameters and MIMIC-IV obstetric EHR standards.</p>
+    </div>
+    <div class="header-badge-group">
+        <span class="badge badge-purple"><i class="fa-solid fa-users"></i> {{ total_patients }} Total Encounters</span>
+    </div>
+</div>
+
+<!-- Filters Bar -->
+<div class="filter-card">
+    <form method="GET" action="{{ url_for('patients') }}" class="filter-form">
+        <div class="filter-group">
+            <label for="risk"><i class="fa-solid fa-filter"></i> Risk Level:</label>
+            <select name="risk" id="risk" onchange="this.form.submit()" class="form-select-sm">
+                <option value="">All Risk Levels</option>
+                <option value="High" {% if risk_filter == 'High' %}selected{% endif %}>High / Critical Risk</option>
+                <option value="Moderate" {% if risk_filter == 'Moderate' %}selected{% endif %}>Moderate Risk</option>
+                <option value="Low" {% if risk_filter == 'Low' %}selected{% endif %}>Low Risk</option>
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label for="profile"><i class="fa-solid fa-heart-circle-bolt"></i> Clinical Condition:</label>
+            <select name="profile" id="profile" onchange="this.form.submit()" class="form-select-sm">
+                <option value="">All Conditions</option>
+                <option value="hypertensive" {% if profile_filter == 'hypertensive' %}selected{% endif %}>Hypertensive Disorders / Preeclampsia</option>
+                <option value="placental_risk" {% if profile_filter == 'placental_risk' %}selected{% endif %}>Placental Abnormalities (PAS/Previa)</option>
+                <option value="diabetic" {% if profile_filter == 'diabetic' %}selected{% endif %}>Diabetes (Type 1/2, Gestational)</option>
+                <option value="cardiac" {% if profile_filter == 'cardiac' %}selected{% endif %}>Cardiovascular Disease / Heart Strain</option>
+                <option value="low_risk" {% if profile_filter == 'low_risk' %}selected{% endif %}>Uncomplicated Low Risk</option>
+            </select>
+        </div>
+
+        <div class="filter-actions">
+            <a href="{{ url_for('patients') }}" class="btn btn-secondary btn-sm"><i class="fa-solid fa-arrow-rotate-left"></i> Clear Filters</a>
+        </div>
+    </form>
+</div>
+
+<!-- Patient Table -->
+<div class="card mt-3">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Patient ID</th>
+                        <th>Age / GA</th>
+                        <th>Gravida / Para / Prior C-Sec</th>
+                        <th>Blood Pressure</th>
+                        <th>Glucose</th>
+                        <th>Clinical Condition</th>
+                        <th>Risk Stratification</th>
+                        <th>Primary ICD-10</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in patients %}
+                    <tr>
+                        <td><strong>#{{ p.patient_id }}</strong></td>
+                        <td>{{ p.vitals_and_demographics.age }} yrs / {{ p.vitals_and_demographics.gestational_age_weeks }} wks</td>
+                        <td>G{{ p.vitals_and_demographics.gravidity }} P{{ p.vitals_and_demographics.parity }} / {{ p.vitals_and_demographics.prior_cesareans }} CS</td>
+                        <td>
+                            <span class="{% if p.vitals_and_demographics.systolic_bp >= 160 or p.vitals_and_demographics.diastolic_bp >= 110 %}text-danger fw-bold{% elif p.vitals_and_demographics.systolic_bp >= 140 %}text-warning fw-bold{% endif %}">
+                                {{ p.vitals_and_demographics.systolic_bp }}/{{ p.vitals_and_demographics.diastolic_bp }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="{% if p.vitals_and_demographics.blood_glucose >= 11.0 %}text-danger fw-bold{% elif p.vitals_and_demographics.blood_glucose >= 7.8 %}text-warning fw-bold{% endif %}">
+                                {{ p.vitals_and_demographics.blood_glucose }} mmol/L
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge badge-light-blue">{{ p.clinical_profile|replace('_', ' ')|title }}</span>
+                        </td>
+                        <td>
+                            <span class="badge {% if p.risk_label == 'High' %}badge-red{% elif p.risk_label == 'Moderate' %}badge-yellow{% else %}badge-green{% endif %}">
+                                {{ p.risk_label }}
+                            </span>
+                        </td>
+                        <td><code>{{ p.icd10_codes[0] }}</code></td>
+                        <td>
+                            <a href="{{ url_for('patient_detail', patient_id=p.patient_id) }}" class="btn btn-outline-primary btn-sm">
+                                <i class="fa-solid fa-timeline"></i> 4-Phase Pathway
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" class="text-center py-4 text-muted">No patient records match the selected filter criteria.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Pagination -->
+{% if total_pages > 1 %}
+<div class="pagination-wrapper">
+    <div class="pagination-info">
+        Showing page {{ page }} of {{ total_pages }} ({{ total_patients }} total records)
+    </div>
+    <div class="pagination-links">
+        {% if page > 1 %}
+        <a href="{{ url_for('patients', page=page-1, risk=risk_filter, profile=profile_filter) }}" class="page-link">&laquo; Previous</a>
+        {% endif %}
+        
+        <span class="page-current">Page {{ page }}</span>
+        
+        {% if page < total_pages %}
+        <a href="{{ url_for('patients', page=page+1, risk=risk_filter, profile=profile_filter) }}" class="page-link">Next &raquo;</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}MaternalSafe AI - High-Risk Pregnancy Decision Support{% endblock %}</title>
+    <!-- Google Fonts & Font Awesome Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+
+<body>
+    <!-- Top Healthcare Navigation Bar -->
+    <header class="navbar">
+        <div class="nav-container">
+            <a href="{{ url_for('index') }}" class="brand-logo">
+                <div class="brand-icon">
+                    <i class="fa-solid fa-heart-pulse"></i>
+                </div>
+                <div class="brand-text">
+                    <span class="brand-name">MaternalSafe <span class="highlight">AI</span></span>
+                    <span class="brand-sub">Clinical Decision Support for High-Risk Pregnancy</span>
+                </div>
+            </a>
+
+            <nav class="nav-links">
+                <a href="{{ url_for('index') }}" class="nav-item {% if request.endpoint == 'index' %}active{% endif %}">
+                    <i class="fa-solid fa-chart-line"></i> Risk Assessment
+                </a>
+                <a href="{{ url_for('note_analyzer') }}"
+                    class="nav-item {% if request.endpoint == 'note_analyzer' %}active{% endif %}">
+                    <i class="fa-solid fa-file-medical"></i> Clinical Note LLM
+                </a>
+                <a href="{{ url_for('patients') }}"
+                    class="nav-item {% if request.endpoint in ['patients', 'patient_detail'] %}active{% endif %}">
+                    <i class="fa-solid fa-hospital-user"></i> Patient Cohort
+                </a>
+
+            </nav>
+
+            <div class="nav-actions">
+                <span class="system-status-badge">
+                    <span class="pulse-dot"></span> M3RN Active (PyTorch)
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="main-wrapper">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="footer-container">
+            <div class="footer-col">
+                <h4>MaternalSafe AI</h4>
+                <p>High-Risk Pregnancy Clinical Decision Support System leveraging Multi-Modal Deep Learning and LLM
+                    In-Context Clinical Note Analysis.</p>
+                <p class="tagline">Aligned with MIMIC-IV Obstetric cohorts, Mendeley Maternal Health, and ACOG Clinical
+                    Standards.</p>
+            </div>
+            <div class="footer-col">
+                <h4>Core Frameworks</h4>
+                <ul>
+                    <li><i class="fa-solid fa-check text-success"></i> Custom PyTorch M3RN Neural Network</li>
+                    <li><i class="fa-solid fa-check text-success"></i> TabLLM Clinical Serialization</li>
+                    <li><i class="fa-solid fa-check text-success"></i> Saliency Explainable AI (XAI)</li>
+                    <li><i class="fa-solid fa-check text-success"></i> 4-Phase Longitudinal Surveillance</li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Academic Deliverables</h4>
+                <ul>
+                    <li><a href="{{ url_for('documentation') }}#acm-report"><i class="fa-solid fa-file-lines"></i> ACM
+                            Research Report</a></li>
+                    <li><a href="{{ url_for('benchmark') }}"><i class="fa-solid fa-chart-pie"></i> Empirical
+                            Benchmarks</a></li>
+                    <li><a href="{{ url_for('documentation') }}#presentation"><i class="fa-solid fa-video"></i>
+                            Presentation Deck & Script</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <p>&copy; 2026 AI in Healthcare High-Risk Project. Designed for Maternal Mortality & Morbidity Reduction.
+            </p>
+        </div>
+    </footer>
+
+    <!-- Chart.js & Main Script -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+
+</html>

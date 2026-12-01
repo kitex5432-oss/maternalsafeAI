@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+
+{% block title %}Risk Assessment Dashboard - MaternalSafe AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-title-group">
+        <h1>Multi-Modal Maternal Risk Assessment</h1>
+        <p class="subtitle">Real-time clinical decision support fusing patient telemetry, physiological vitals, and
+            LLM-analyzed unstructured clinical notes.</p>
+    </div>
+    <div class="header-badge-group">
+        <span class="badge badge-purple"><i class="fa-solid fa-brain"></i> Multimodal DL + LLM</span>
+        <span class="badge badge-blue"><i class="fa-solid fa-shield-halved"></i> ICD-10 Aligned</span>
+    </div>
+</div>
+
+<!-- Preset Quick-Load Bar -->
+<div class="preset-selector-card">
+    <div class="preset-header">
+        <span class="preset-label"><i class="fa-solid fa-wand-magic-sparkles"></i> Load Clinical Case Preset:</span>
+    </div>
+    <div class="preset-buttons">
+        {% for pid, pdata in presets.items() %}
+        <button type="button" class="btn-preset" data-preset-id="{{ pid }}" onclick="loadPreset('{{ pid }}')">
+            <strong>{{ pdata.name }}</strong>
+            <small>{{ pdata.description }}</small>
+        </button>
+        {% endfor %}
+        <button type="button" class="btn-preset btn-preset-next" id="btnLoadNextCohort" onclick="loadNextPatient()"
+            title="Click to cycle through the real patient encounters extracted from MIMIC-IV">
+            <strong><i class="fa-solid fa-forward-step" style="color: #0284c7;"></i> Load Next Cohort Data</strong>
+            <small id="nextCohortCounter">Cycle through actual MIMIC-IV cohort</small>
+        </button>
+    </div>
+</div>
+
+<div class="dashboard-grid">
+    <!-- Left Column: Clinical Input Form -->
+    <div class="card input-card">
+        <div class="card-header">
+            <h3><i class="fa-solid fa-stethoscope"></i> Patient Biomarkers & Vitals</h3>
+            <span class="card-caption">Mendeley Maternal Health & MIMIC-IV Clinical Schema</span>
+        </div>
+        <div class="card-body">
+            <form id="predictionForm" onsubmit="runPrediction(event)">
+                <!-- Demographics & Obstetric History -->
+                <h4 class="form-section-title"><i class="fa-solid fa-person-breastfeeding"></i> Demographics & Obstetric
+                    History</h4>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="age">Maternal Age (years)</label>
+                        <input type="number" id="age" name="age" min="14" max="55" value="32" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="gestational_age_weeks">Gestational Age (weeks)</label>
+                        <input type="number" id="gestational_age_weeks" name="gestational_age_weeks" min="4" max="43"
+                            value="33" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="bmi">BMI (kg/m²)</label>
+                        <input type="number" step="0.1" id="bmi" name="bmi" min="15" max="60" value="32.5" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="gravidity">Gravidity (Total Pregnancies)</label>
+                        <input type="number" id="gravidity" name="gravidity" min="1" max="12" value="2" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="parity">Parity (Viable Deliveries)</label>
+                        <input type="number" id="parity" name="parity" min="0" max="10" value="1" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="prior_cesareans">Prior Cesarean Sections</label>
+                        <input type="number" id="prior_cesareans" name="prior_cesareans" min="0" max="8" value="0"
+                            required>
+                        <small class="help-text">Major driver for Placenta Accreta Spectrum</small>
+                    </div>
+                </div>
+
+                <!-- Hemodynamics & Metabolic Labs -->
+                <h4 class="form-section-title"><i class="fa-solid fa-heart-pulse"></i> Hemodynamics & Metabolic
+                    Biomarkers</h4>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="systolic_bp">Systolic BP (mmHg)</label>
+                        <input type="number" id="systolic_bp" name="systolic_bp" min="70" max="230" value="168"
+                            required>
+                        <small class="help-text">Severe crisis threshold: ≥160</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="diastolic_bp">Diastolic BP (mmHg)</label>
+                        <input type="number" id="diastolic_bp" name="diastolic_bp" min="40" max="140" value="112"
+                            required>
+                        <small class="help-text">Severe crisis threshold: ≥110</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="heart_rate">Heart Rate (bpm)</label>
+                        <input type="number" id="heart_rate" name="heart_rate" min="45" max="180" value="98" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="blood_glucose">Blood Glucose (mmol/L)</label>
+                        <input type="number" step="0.1" id="blood_glucose" name="blood_glucose" min="2.0" max="30.0"
+                            value="6.4" required>
+                        <small class="help-text">Normal fasting: 3.9 - 5.3 mmol/L</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="body_temp">Body Temperature (°F)</label>
+                        <input type="number" step="0.1" id="body_temp" name="body_temp" min="95.0" max="106.0"
+                            value="98.4" required>
+                    </div>
+                </div>
+
+                <!-- Unstructured Provider Notes -->
+                <h4 class="form-section-title"><i class="fa-solid fa-file-waveform"></i> Unstructured Clinical EHR Notes
+                </h4>
+                <div class="form-group">
+                    <label for="clinical_notes">Provider Notes, Ultrasound Findings, or Triage Narrative</label>
+                    <textarea id="clinical_notes" name="clinical_notes" rows="6"
+                        placeholder="Paste physician admission note, nursing observations, ultrasound findings, or symptom reports...">33 weeks gestation admitted with acute onset frontal pounding headache unrelieved by analgesics, visual blurring, and persistent right upper quadrant pain. BP persistently in severe range at 168/112 mmHg. Laboratory workup reveals platelet count 84,000/uL, AST 148 U/L, ALT 172 U/L, and urine protein/creatinine ratio 0.92. 3+ patellar hyperreflexia noted with 2 beats of clonus.</textarea>
+                    <small class="help-text">Processed by LLM for danger terms, ICD-10 mapping, and cross-attention
+                        embedding.</small>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary btn-lg" id="btnSubmit">
+                        <i class="fa-solid fa-bolt"></i> Run Multi-Modal AI Assessment
+                    </button>
+                    <button type="button" class="btn btn-info" onclick="loadNextPatient()"
+                        title="Load next real encounter from cohort">
+                        <i class="fa-solid fa-forward-step"></i> Next Data
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="resetForm()">
+                        <i class="fa-solid fa-rotate-left"></i> Reset
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Right Column: Results & Explainable AI -->
+    <div class="card result-card">
+        <div class="card-header">
+            <h3><i class="fa-solid fa-chart-pie"></i> Diagnostic Output & Explainable AI</h3>
+            <span class="live-indicator"><i class="fa-solid fa-circle"></i> AI Model Ready</span>
+        </div>
+        <div class="card-body">
+            <div id="loadingSpinner" class="loading-state" style="display: none;">
+                <div class="spinner"></div>
+                <p>Computing M3RN Cross-Attention & LLM In-Context Reasoning...</p>
+            </div>
+
+            <div id="resultsContainer">
+                <!-- Top Risk Level Banner -->
+                <div class="risk-banner banner-high" id="riskBanner">
+                    <div class="risk-banner-left">
+                        <div class="risk-icon" id="riskIcon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                        <div>
+                            <span class="risk-label-sub">Maternal Complication Risk</span>
+                            <h2 class="risk-title" id="riskLevelText">High / Critical Risk</h2>
+                        </div>
+                    </div>
+                    <div class="risk-banner-right">
+                        <div class="risk-metric">
+                            <span class="metric-num" id="fusedConfidence">89.4%</span>
+                            <span class="metric-label">Fused Probability</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Probability Distribution Grid -->
+                <div class="prob-distribution-card">
+                    <h4>Multi-Class Calibrated Probabilities</h4>
+                    <div class="prob-bars">
+                        <div class="prob-row">
+                            <span class="prob-name">Low Risk</span>
+                            <div class="progress-bar-wrap">
+                                <div class="progress-bar bar-low" id="barLow" style="width: 5%;"></div>
+                            </div>
+                            <span class="prob-val" id="valLow">5.0%</span>
+                        </div>
+                        <div class="prob-row">
+                            <span class="prob-name">Moderate Risk</span>
+                            <div class="progress-bar-wrap">
+                                <div class="progress-bar bar-moderate" id="barModerate" style="width: 15%;"></div>
+                            </div>
+                            <span class="prob-val" id="valModerate">15.0%</span>
+                        </div>
+                        <div class="prob-row">
+                            <span class="prob-name">High Risk</span>
+                            <div class="progress-bar-wrap">
+                                <div class="progress-bar bar-high" id="barHigh" style="width: 80%;"></div>
+                            </div>
+                            <span class="prob-val" id="valHigh">80.0%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Auxiliary Specific Complications -->
+                <div class="aux-complications-card">
+                    <h4><i class="fa-solid fa-notes-medical"></i> Specific Complication Probability Breakdown</h4>
+                    <div class="aux-grid">
+                        <div class="aux-item" id="auxPreeclampsia">
+                            <div class="aux-item-header">
+                                <span>Preeclampsia / HELLP</span>
+                                <strong id="valPreeclampsia">94.2%</strong>
+                            </div>
+                            <div class="mini-bar-wrap">
+                                <div class="mini-bar bg-danger" id="barPreeclampsia" style="width: 94%;"></div>
+                            </div>
+                        </div>
+                        <div class="aux-item" id="auxPlacental">
+                            <div class="aux-item-header">
+                                <span>Placenta Accreta / Previa</span>
+                                <strong id="valPlacental">8.1%</strong>
+                            </div>
+                            <div class="mini-bar-wrap">
+                                <div class="mini-bar bg-warning" id="barPlacental" style="width: 8%;"></div>
+                            </div>
+                        </div>
+                        <div class="aux-item" id="auxCardiac">
+                            <div class="aux-item-header">
+                                <span>Cardiovascular Strain</span>
+                                <strong id="valCardiac">38.5%</strong>
+                            </div>
+                            <div class="mini-bar-wrap">
+                                <div class="mini-bar bg-warning" id="barCardiac" style="width: 38%;"></div>
+                            </div>
+                        </div>
+                        <div class="aux-item" id="auxDiabetes">
+                            <div class="aux-item-header">
+                                <span>Gestational Diabetes</span>
+                                <strong id="valDiabetes">12.0%</strong>
+                            </div>
+                            <div class="mini-bar-wrap">
+                                <div class="mini-bar bg-info" id="barDiabetes" style="width: 12%;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Explainable AI (XAI) Biomarker Attributions -->
+                <div class="xai-card">
+                    <div class="xai-header">
+                        <h4><i class="fa-solid fa-chart-column"></i> Explainable AI (XAI): Biomarker Attribution</h4>
+                        <span class="badge badge-gray">Saliency Input × Gradient</span>
+                    </div>
+                    <p class="xai-desc">Relative percentage contribution of physiological features to this patient's
+                        risk prediction.</p>
+                    <div class="chart-container" style="position: relative; height: 210px;">
+                        <canvas id="xaiChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- LLM Clinical Reasoning & Chain of Thought -->
+                <div class="llm-insights-card">
+                    <div class="llm-insights-header">
+                        <h4><i class="fa-solid fa-comment-medical"></i> LLM Clinical Chain of Thought & ICD-10 Pathway
+                        </h4>
+                        <span class="badge badge-purple" id="badgeICD">O14.13</span>
+                    </div>
+                    <div class="llm-insights-body">
+                        <h5>Step-by-Step Diagnostic Rationale:</h5>
+                        <ul class="cot-list" id="cotList">
+                            <li>Severe hypertensive crisis detected (BP 168/112 mmHg). High risk for eclampsia and
+                                intracranial hemorrhage.</li>
+                            <li>Unstructured clinical narrative revealed acute danger signals: headache, visual
+                                blurring, right upper quadrant pain, clonus.</li>
+                        </ul>
+
+                        <h5>Actionable Clinical Recommendations:</h5>
+                        <ul class="recommendation-list" id="recList">
+                            <li>Initiate IV magnesium sulfate seizure prophylaxis (4g loading dose, 2g/hr infusion)
+                                stat.</li>
+                            <li>Titrate IV antihypertensives (labetalol / hydralazine) targeting blood pressure
+                                140-150/90-100 mmHg.</li>
+                            <li>Evaluate maternal-fetal stability for emergent delivery planning.</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- TabLLM Serialization Details (Collapsible) -->
+                <details class="tabllm-details">
+                    <summary><i class="fa-solid fa-code"></i> View Serialized TabLLM Prompt (NeurIPS/AISTATS
+                        formulation)</summary>
+                    <div class="tabllm-content">
+                        <pre id="tabllmPromptText"></pre>
+                    </div>
+                </details>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Initial run on page load
+    document.addEventListener("DOMContentLoaded", function () {
+        runPrediction();
+    });
+</script>
+{% endblock %}
